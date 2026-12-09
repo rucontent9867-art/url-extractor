@@ -1,0 +1,398 @@
+{
+  "default": {
+    "domain": "default",
+    "global": {
+      "ignoredSlugs": [
+        "community"
+      ],
+      "ignoredExactUrls": [],
+      "ignoredPatterns": [],
+      "rules": [
+        {
+          "type": "slug",
+          "value": "/community/",
+          "createdAt": 1796833246651
+        }
+      ]
+    },
+    "tools": {
+      "linkHealth": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "sitemap": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "languageCompleteness": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "contentLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "headerLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "amp": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "asset": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "visual": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "interaction": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      }
+    },
+    "tool6": {
+      "externalUrlValidation": "none",
+      "selectedExternalDomains": [],
+      "enableSocialExclusions": true,
+      "socialDomains": [
+        "facebook.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "linkedin.com",
+        "youtube.com",
+        "tiktok.com",
+        "reddit.com",
+        "pinterest.com",
+        "whatsapp.com",
+        "telegram.org"
+      ],
+      "timeoutSec": 12,
+      "maxRedirectsThreshold": 2,
+      "ignoredAssetTypes": []
+    },
+    "updatedAt": 1796833246651
+  },
+  "albania-evisa.org": {
+    "domain": "albania-evisa.org",
+    "global": {
+      "ignoredSlugs": [
+        "community"
+      ],
+      "ignoredExactUrls": [],
+      "ignoredPatterns": [],
+      "rules": [
+        {
+          "type": "slug",
+          "value": "/community/",
+          "createdAt": 1796851077025
+        }
+      ]
+    },
+    "tools": {
+      "linkHealth": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "sitemap": {
+        "ignoredSlugs": [
+          "search",
+          "cdn-cgi/l/email-protection"
+        ],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": [
+          {
+            "id": "slug_1796852597288_a0tcj7",
+            "type": "slug",
+            "value": "/search/",
+            "createdAt": 1796852597288
+          },
+          {
+            "id": "slug_1796852614971_bqv6pq",
+            "type": "slug",
+            "value": "/cdn-cgi/l/email-protection/",
+            "createdAt": 1796852614971
+          }
+        ]
+      },
+      "languageCompleteness": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "contentLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "headerLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "amp": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "asset": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "visual": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "interaction": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      }
+    },
+    "tool6": {
+      "externalUrlValidation": "none",
+      "selectedExternalDomains": [],
+      "enableSocialExclusions": true,
+      "socialDomains": [
+        "facebook.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "linkedin.com",
+        "youtube.com",
+        "tiktok.com",
+        "reddit.com",
+        "pinterest.com",
+        "whatsapp.com",
+        "telegram.org"
+      ],
+      "timeoutSec": 12,
+      "maxRedirectsThreshold": 2,
+      "ignoredAssetTypes": []
+    },
+    "updatedAt": 1796852614971
+  },
+  "visit-cameroon.info": {
+    "domain": "visit-cameroon.info",
+    "global": {
+      "ignoredSlugs": [
+        "community"
+      ],
+      "ignoredExactUrls": [],
+      "ignoredPatterns": [],
+      "rules": [
+        {
+          "type": "slug",
+          "value": "/community/",
+          "createdAt": 1796853076007
+        }
+      ]
+    },
+    "tools": {
+      "linkHealth": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "sitemap": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "languageCompleteness": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "contentLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "headerLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "amp": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "asset": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "visual": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "interaction": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      }
+    },
+    "tool6": {
+      "externalUrlValidation": "none",
+      "selectedExternalDomains": [],
+      "enableSocialExclusions": true,
+      "socialDomains": [
+        "facebook.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "linkedin.com",
+        "youtube.com",
+        "tiktok.com",
+        "reddit.com",
+        "pinterest.com",
+        "whatsapp.com",
+        "telegram.org"
+      ],
+      "timeoutSec": 12,
+      "maxRedirectsThreshold": 2,
+      "ignoredAssetTypes": []
+    },
+    "updatedAt": 1796853076007
+  },
+  "togo-evisa.com": {
+    "domain": "togo-evisa.com",
+    "global": {
+      "ignoredSlugs": [
+        "community"
+      ],
+      "ignoredExactUrls": [],
+      "ignoredPatterns": [],
+      "rules": [
+        {
+          "type": "slug",
+          "value": "/community/",
+          "createdAt": 1796853076032
+        }
+      ]
+    },
+    "tools": {
+      "linkHealth": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "sitemap": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "languageCompleteness": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "contentLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "headerLanguage": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "amp": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "asset": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "visual": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      },
+      "interaction": {
+        "ignoredSlugs": [],
+        "ignoredExactUrls": [],
+        "ignoredPatterns": [],
+        "rules": []
+      }
+    },
+    "tool6": {
+      "externalUrlValidation": "none",
+      "selectedExternalDomains": [],
+      "enableSocialExclusions": true,
+      "socialDomains": [
+        "facebook.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "linkedin.com",
+        "youtube.com",
+        "tiktok.com",
+        "reddit.com",
+        "pinterest.com",
+        "whatsapp.com",
+        "telegram.org"
+      ],
+      "timeoutSec": 12,
+      "maxRedirectsThreshold": 2,
+      "ignoredAssetTypes": []
+    },
+    "updatedAt": 1796853076032
+  }
+}

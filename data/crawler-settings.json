@@ -1,0 +1,14 @@
+{
+  "ignoredSlugs": [
+    "community"
+  ],
+  "dynamicSelectors": [
+    "#chat-widget",
+    ".cookie-banner",
+    ".cookie-consent",
+    ".dynamic-price",
+    ".countdown",
+    ".current-date",
+    ".user-menu"
+  ]
+}

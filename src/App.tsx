@@ -45,9 +45,9 @@ const INITIAL_STATS: CrawlStats = {
 
 export default function App() {
   const [crawlMode, setCrawlMode] = useState<'domain' | 'url_list'>('url_list');
-  const [urlInput, setUrlInput] = useState('https://togo-evisa.com/');
+  const [urlInput, setUrlInput] = useState('https://visit-cameroon.info/');
   const [urlListInput, setUrlListInput] = useState(
-    'https://togo-evisa.com/tourist-evisa/\nhttps://togo-evisa.com/business-visa/'
+    'https://visit-cameroon.info/\nhttps://visit-cameroon.info/contact-us/\nhttps://visit-cameroon.info/blogs/\nhttps://visit-cameroon.info/a-complete-travel-guide-to-yaound/\nhttps://visit-cameroon.info/emabssies-consulates-in-cameroon/\nhttps://visit-cameroon.info/embassy/algerian-in-yaounde-cameroon/\nhttps://visit-cameroon.info/consulate/belgium-in-douala-cameroon/'
   );
   const [settings, setSettings] = useState<CrawlSettings>(DEFAULT_SETTINGS);
   const [activeCrawlId, setActiveCrawlId] = useState<string | null>(null);

@@ -195,7 +195,8 @@ export async function fastFetchHtml(
 
 /**
  * Ultra-fast HEAD verification helper for assets and links.
- * Avoids downloading large response bodies while testing status, headers, and redirects in ms.
+ * Uses HEAD first and falls back to a streaming GET that destroys the socket immediately
+ * after receiving HTTP headers (preventing false maxContentLength failures on HTML pages).
  */
 export async function fastHeadOrGetCheck(
   url: string,
@@ -210,13 +211,30 @@ export async function fastHeadOrGetCheck(
   finalUrl: string;
   responseTimeMs: number;
   headers: Record<string, string>;
+  aborted?: boolean;
   error?: string;
+  errorCode?: string;
 }> {
-  const timeout = options.timeoutMs ?? 8000;
+  if (options.abortSignal?.aborted) {
+    return {
+      statusCode: 0,
+      contentType: '',
+      finalUrl: url,
+      responseTimeMs: 0,
+      headers: {},
+      aborted: true,
+      error: 'Request aborted',
+    };
+  }
+
+  const timeout = options.timeoutMs ?? 12000;
   const userAgent =
     options.userAgent ||
-    'Mozilla/5.0 (compatible; DomainCrawlerBot/2.0; +https://ai.studio; FastAssetBot)';
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   const startTime = Date.now();
+
+  let shouldFallbackToGet = false;
+  let headErr: any = null;
 
   // 1. Try HEAD request first for instantaneous status + redirect inspection
   try {
@@ -227,7 +245,8 @@ export async function fastHeadOrGetCheck(
       signal: options.abortSignal,
       headers: {
         'User-Agent': userAgent,
-        Accept: '*/*',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
         Connection: 'keep-alive',
       },
       maxRedirects: 0,
@@ -242,8 +261,14 @@ export async function fastHeadOrGetCheck(
     const duration = Date.now() - startTime;
     const contentType = (res.headers['content-type'] as string) || '';
 
-    // If server accepts HEAD (2xx, 3xx, 404, etc.)
-    if (res.status !== 405 && res.status !== 501) {
+    // Some servers/WAFs reject HEAD with 400, 403, 405, 406, or 501 even when GET returns 200
+    if (
+      res.status !== 400 &&
+      res.status !== 403 &&
+      res.status !== 405 &&
+      res.status !== 406 &&
+      res.status !== 501
+    ) {
       return {
         statusCode: res.status,
         contentType,
@@ -252,20 +277,69 @@ export async function fastHeadOrGetCheck(
         headers: headersRecord,
       };
     }
+
+    shouldFallbackToGet = true;
   } catch (err: any) {
-    if (err.response?.status && err.response.status !== 405 && err.response.status !== 501) {
+    headErr = err;
+    if (options.abortSignal?.aborted || axios.isCancel(err)) {
       return {
-        statusCode: err.response.status,
+        statusCode: 0,
+        contentType: '',
+        finalUrl: url,
+        responseTimeMs: Date.now() - startTime,
+        headers: {},
+        aborted: true,
+        error: 'Request aborted',
+      };
+    }
+
+    const respStatus = err.response?.status;
+    if (
+      respStatus &&
+      respStatus !== 400 &&
+      respStatus !== 403 &&
+      respStatus !== 405 &&
+      respStatus !== 406 &&
+      respStatus !== 501
+    ) {
+      return {
+        statusCode: respStatus,
         contentType: (err.response.headers?.['content-type'] as string) || '',
         finalUrl: url,
         responseTimeMs: Date.now() - startTime,
         headers: {},
         error: err.message,
+        errorCode: err.code,
       };
+    }
+
+    // Do not hammer an already timed-out or DNS-dead host with a second request
+    const code = String(err.code || '');
+    const isTimeoutOrDns =
+      code === 'ECONNABORTED' ||
+      code === 'ETIMEDOUT' ||
+      code === 'ENOTFOUND' ||
+      code === 'EAI_AGAIN' ||
+      code === 'ECONNREFUSED';
+
+    if (!isTimeoutOrDns) {
+      shouldFallbackToGet = true;
     }
   }
 
-  // 2. Fallback to GET with small byte Range or small maxContentLength if HEAD is not supported by server
+  if (!shouldFallbackToGet) {
+    return {
+      statusCode: 0,
+      contentType: '',
+      finalUrl: url,
+      responseTimeMs: Date.now() - startTime,
+      headers: {},
+      error: headErr?.message || 'Request failed',
+      errorCode: headErr?.code,
+    };
+  }
+
+  // 2. Fallback to streaming GET and immediately destroy body stream after headers arrive
   try {
     const res = await axios.get(url, {
       httpAgent: globalHttpAgent,
@@ -274,15 +348,18 @@ export async function fastHeadOrGetCheck(
       signal: options.abortSignal,
       headers: {
         'User-Agent': userAgent,
-        Accept: '*/*',
-        Range: 'bytes=0-2048',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
         Connection: 'keep-alive',
       },
       maxRedirects: 0,
       validateStatus: () => true,
-      responseType: 'arraybuffer',
-      maxContentLength: 100 * 1024, // 100KB cap
+      responseType: 'stream',
     });
+
+    if (res.data && typeof res.data.destroy === 'function') {
+      res.data.destroy();
+    }
 
     const headersRecord: Record<string, string> = {};
     for (const [k, v] of Object.entries(res.headers)) {
@@ -297,13 +374,16 @@ export async function fastHeadOrGetCheck(
       headers: headersRecord,
     };
   } catch (err: any) {
+    const aborted = Boolean(options.abortSignal?.aborted || axios.isCancel(err));
     return {
       statusCode: err.response?.status || 0,
       contentType: '',
       finalUrl: url,
       responseTimeMs: Date.now() - startTime,
       headers: {},
+      aborted,
       error: err.message || 'Request failed',
+      errorCode: err.code,
     };
   }
 }

@@ -12,7 +12,8 @@ import { TRACKING_PARAMS, isPrivateHost } from '../crawler/urlNormalizer';
 import { shouldIgnoreUrl } from '../services/domainSettingsStore';
 
 const PROBE_CONCURRENCY = 16;
-const PROBE_TIMEOUT_SEC = 6;
+const MAX_PER_HOST_CONCURRENCY = 8;
+const PROBE_TIMEOUT_SEC = 12;
 const MAX_REDIRECT_HOPS = 8;
 const MAX_UNIQUE_PROBES = 3000;
 const DIRECT_MAX_PAGES = 50;
@@ -117,10 +118,23 @@ export function isPlaceholderHref(rawHref: string): boolean {
   return /^javascript\s*:/i.test(trimmed);
 }
 
+/** Cloudflare and CDN utility endpoints (e.g. email-protection) are handled in browser JS, not real pages */
+export function isSystemUtilityUrl(urlString: string): boolean {
+  try {
+    const parsed = new URL(urlString);
+    return parsed.pathname.toLowerCase().startsWith('/cdn-cgi/');
+  } catch {
+    return urlString.toLowerCase().includes('/cdn-cgi/');
+  }
+}
+
 /** 401/403/429 are frequently bot-protection responses, not genuinely dead pages */
 function isLikelyBotBlock(statusCode: number): boolean {
   return statusCode === 401 || statusCode === 403 || statusCode === 429;
 }
+
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 async function mapWithLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   if (items.length === 0) return;
@@ -160,39 +174,77 @@ function unverified(finalUrl: string, error: string): DestinationProbe {
 }
 
 /**
- * Single HTTP hop. Uses HEAD (with ranged-GET fallback) so tracing never downloads page bodies.
+ * Single HTTP hop. Uses HEAD (with streaming-GET fallback) so tracing never downloads page bodies.
  */
 async function probeHop(
   url: string,
   timeoutSec: number,
   policy: ProbePolicy
-): Promise<{ statusCode: number; location?: string }> {
-  if (Date.now() > policy.deadline) return { statusCode: -1 };
+): Promise<{ statusCode: number; location?: string; error?: string; isTransientTimeout?: boolean }> {
+  if (policy.signal.aborted || Date.now() > policy.deadline) return { statusCode: -1 };
   if (!isAuditableHttpUrl(url, policy.allowPrivateHosts)) return { statusCode: -1 };
 
-  const head = await fastHeadOrGetCheck(url, {
+  let head = await fastHeadOrGetCheck(url, {
     timeoutMs: timeoutSec * 1000,
+    userAgent: BROWSER_USER_AGENT,
     abortSignal: policy.signal,
   });
+
+  if (head.aborted || policy.signal.aborted || Date.now() > policy.deadline) {
+    return { statusCode: -1, error: 'Audit budget exhausted before verification completed' };
+  }
+
+  // Gentle single retry on transient timeout/connection reset
+  const firstCode = String(head.errorCode || '');
+  const isTransientFirst =
+    head.statusCode === 0 &&
+    firstCode !== 'ENOTFOUND' &&
+    firstCode !== 'EAI_AGAIN' &&
+    firstCode !== 'ECONNREFUSED';
+
+  if (isTransientFirst && Date.now() + 2000 < policy.deadline && !policy.signal.aborted) {
+    await new Promise((r) => setTimeout(r, 300));
+    head = await fastHeadOrGetCheck(url, {
+      timeoutMs: timeoutSec * 1000,
+      userAgent: BROWSER_USER_AGENT,
+      abortSignal: policy.signal,
+    });
+    if (head.aborted || policy.signal.aborted || Date.now() > policy.deadline) {
+      return { statusCode: -1, error: 'Audit budget exhausted before verification completed' };
+    }
+  }
 
   let statusCode = head.statusCode;
   let location = head.headers['location'] || head.headers['Location'];
 
-  // Origins that reject HEAD or bot agents must not be reported as broken links
+  // Origins that reject HEAD or rate-limit bots get a clean single GET probe
   if (statusCode === 403 || statusCode === 405 || statusCode === 429) {
     const get = await fastFetchHtml(url, {
+      userAgent: BROWSER_USER_AGENT,
       timeoutSeconds: timeoutSec,
       followRedirects: false,
       maxRetries: 0,
       abortSignal: policy.signal,
     });
+    if (policy.signal.aborted || Date.now() > policy.deadline) {
+      return { statusCode: -1, error: 'Audit budget exhausted before verification completed' };
+    }
     if (get.status) {
       statusCode = get.status;
       location = get.headers['location'] || location;
     }
   }
 
-  return { statusCode, location };
+  const errCode = String(head.errorCode || '');
+  const isHardNetworkFailure =
+    errCode === 'ENOTFOUND' || errCode === 'EAI_AGAIN' || errCode === 'ECONNREFUSED';
+
+  return {
+    statusCode,
+    location,
+    error: head.error,
+    isTransientTimeout: statusCode === 0 && !isHardNetworkFailure,
+  };
 }
 
 /**
@@ -236,7 +288,12 @@ export async function traceDestination(
 
     const hop = await probeHop(currentUrl, timeoutSec, effectivePolicy);
     if (hop.statusCode === -1) {
-      return unverified(currentUrl, 'Blocked non-public destination or audit budget exhausted');
+      return unverified(currentUrl, hop.error || 'Blocked non-public destination or audit budget exhausted');
+    }
+
+    // Transient timeouts / connection drops (not ENOTFOUND/ECONNREFUSED) are unverified, never fake 404s
+    if (hop.isTransientTimeout) {
+      return unverified(currentUrl, hop.error || 'Request timed out — server may be slow or rate-limiting');
     }
 
     chain.push({ url: currentUrl, statusCode: hop.statusCode });
@@ -266,7 +323,7 @@ export async function traceDestination(
         chain,
         hops,
         isLoop: false,
-        error: 'Connection failed or timed out',
+        error: hop.error || 'Connection failed or refused',
       };
     }
 
@@ -284,12 +341,47 @@ export async function traceDestination(
 }
 
 /**
- * Deduplicating probe cache shared by every page in an audit run.
+ * Deduplicating probe cache with per-host concurrency throttling so a single
+ * origin is never saturated by parallel probe requests.
  */
 class DestinationProbeCache {
   private cache = new Map<string, Promise<DestinationProbe>>();
+  private hostActive = new Map<string, number>();
+  private hostWaiters = new Map<string, Array<() => void>>();
 
-  constructor(private policy: ProbePolicy) {}
+  constructor(
+    private policy: ProbePolicy,
+    private crawledFallbackStatuses?: Map<string, number>
+  ) {}
+
+  private async withHostSlot<T>(url: string, fn: () => Promise<T>): Promise<T> {
+    const host = safeHostname(url) || 'default';
+    const current = this.hostActive.get(host) || 0;
+    if (current >= MAX_PER_HOST_CONCURRENCY) {
+      await new Promise<void>((resolve) => {
+        const list = this.hostWaiters.get(host) || [];
+        list.push(resolve);
+        this.hostWaiters.set(host, list);
+      });
+    }
+    this.hostActive.set(host, (this.hostActive.get(host) || 0) + 1);
+    try {
+      return await fn();
+    } finally {
+      const next = (this.hostActive.get(host) || 1) - 1;
+      if (next <= 0) {
+        this.hostActive.delete(host);
+      } else {
+        this.hostActive.set(host, next);
+      }
+      const waiters = this.hostWaiters.get(host);
+      if (waiters && waiters.length > 0) {
+        const wake = waiters.shift()!;
+        if (waiters.length === 0) this.hostWaiters.delete(host);
+        wake();
+      }
+    }
+  }
 
   public get(url: string): Promise<DestinationProbe> {
     const key = stripHash(url);
@@ -298,9 +390,35 @@ class DestinationProbeCache {
 
     let promise: Promise<DestinationProbe>;
     if (this.cache.size >= MAX_UNIQUE_PROBES) {
-      promise = Promise.resolve(unverified(key, 'Probe budget reached'));
+      const fallbackStatus = this.crawledFallbackStatuses?.get(key);
+      if (fallbackStatus && fallbackStatus >= 200 && fallbackStatus < 300) {
+        promise = Promise.resolve({
+          statusCode: fallbackStatus,
+          finalUrl: key,
+          chain: [{ url: key, statusCode: fallbackStatus }],
+          hops: 0,
+          isLoop: false,
+        });
+      } else {
+        promise = Promise.resolve(unverified(key, 'Probe budget reached'));
+      }
     } else {
-      promise = traceDestination(key, PROBE_TIMEOUT_SEC, this.policy);
+      promise = this.withHostSlot(key, async () => {
+        const res = await traceDestination(key, PROBE_TIMEOUT_SEC, this.policy);
+        if (res.statusCode === -1) {
+          const fallbackStatus = this.crawledFallbackStatuses?.get(key);
+          if (fallbackStatus && fallbackStatus >= 200 && fallbackStatus < 300) {
+            return {
+              statusCode: fallbackStatus,
+              finalUrl: key,
+              chain: [{ url: key, statusCode: fallbackStatus }],
+              hops: 0,
+              isLoop: false,
+            };
+          }
+        }
+        return res;
+      });
     }
 
     this.cache.set(key, promise);
@@ -378,7 +496,7 @@ async function auditPages(pages: AuditPage[], ctx: AuditContext): Promise<AuditO
     for (const anchor of page.anchors) {
       if (isPlaceholderHref(anchor.rawHref)) continue;
       const target = stripHash(anchor.resolvedUrl);
-      if (!isAuditableHttpUrl(target, true) || target === pageBase) continue;
+      if (!isAuditableHttpUrl(target, true) || target === pageBase || isSystemUtilityUrl(target)) continue;
       probeTargets.add(target);
     }
   }
@@ -534,11 +652,11 @@ async function auditPages(pages: AuditPage[], ctx: AuditContext): Promise<AuditO
       }
 
       // Check 6-8: Destination HTTP status, redirect chains and loops
-      if (isAuditableHttpUrl(target, true) && target !== pageBase) {
+      if (isAuditableHttpUrl(target, true) && target !== pageBase && !isSystemUtilityUrl(target)) {
         const probe = await ctx.probes.get(target);
 
-        if (probe.statusCode === -1) {
-          // Unverified links are never reported as broken, but they are surfaced
+        if (probe.statusCode === -1 || isLikelyBotBlock(probe.statusCode)) {
+          // Unverified or WAF/bot-protected responses (401/403/429) are not counted as dead broken links
           counters.unverifiedCount++;
         } else if (probe.isLoop) {
           counters.redirectCount++;
@@ -592,14 +710,7 @@ async function auditPages(pages: AuditPage[], ctx: AuditContext): Promise<AuditO
           }
           issues++;
 
-          const severity: LinkSeverity = isInternal && !isLikelyBotBlock(probe.statusCode)
-            ? 'critical'
-            : 'warning';
-
-          const botBlockNote =
-            isLikelyBotBlock(probe.statusCode)
-              ? ' (this status is often bot protection — verify in a real browser before treating it as dead)'
-              : '';
+          const severity: LinkSeverity = isInternal ? 'critical' : 'warning';
 
           pushItem({
             sourceUrl: page.url,
@@ -616,7 +727,7 @@ async function auditPages(pages: AuditPage[], ctx: AuditContext): Promise<AuditO
             details:
               probe.statusCode === 0
                 ? `Destination could not be reached (${probe.error || 'connection failed'})`
-                : `Destination returned HTTP ${probe.statusCode}${probe.statusCode === 404 ? ' Not Found' : ''}${botBlockNote}`,
+                : `Destination returned HTTP ${probe.statusCode}${probe.statusCode === 404 ? ' Not Found' : ''}`,
             recommendation: isInternal
               ? 'Repair the link or add a 301 redirect to a live page'
               : 'Remove or replace the outbound link; contact the third party if the URL should still exist',
@@ -808,8 +919,19 @@ export async function validateLinkHealthForSession(
       if (!pageIds.has(key)) pageIds.set(key, new Set(page.anchorIds || []));
     }
 
+    const crawledFallbackStatuses = new Map<string, number>();
+    for (const item of session.items.values()) {
+      const code = item.httpStatus || item.status;
+      if (code >= 200 && code < 300) {
+        crawledFallbackStatuses.set(stripHash(item.url), code);
+        if (item.normalizedUrl) {
+          crawledFallbackStatuses.set(stripHash(item.normalizedUrl), code);
+        }
+      }
+    }
+
     const outcome = await auditPages(pages, {
-      probes: new DestinationProbeCache(policy),
+      probes: new DestinationProbeCache(policy, crawledFallbackStatuses),
       pageIds,
       maxItems,
     });
